@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Alles Gute, Julia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Cormorant+Garamond:wght@500;600&family=Dancing+Script:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --w: 400px; --h: 568px; --ease: cubic-bezier(.62,.04,.24,1); --grain: none; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  body {
+    background: radial-gradient(ellipse at 50% 35%, #2a2236 0%, #17121f 50%, #0a080d 100%);
+    color: #e8d6a8; font-family: "Cormorant Garamond", Georgia, serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; perspective: 2400px; padding-bottom: 56px; }
+  #tilt { transform-style: preserve-3d; will-change: transform; }
+  #book {
+    position: relative; width: calc(var(--w) * 2); height: var(--h);
+    transform-style: preserve-3d; transform: translateX(calc(var(--w) * -0.5));
+    transition: transform 1.4s var(--ease);
+  }
+  #book.open:not(.narrow) { transform: translateX(0); }
+
+  /* Papierkorn über allen Flächen */
+  .grain {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image: var(--grain); background-size: 160px 160px;
+    mix-blend-mode: multiply; opacity: .55;
+  }
+  .front .grain { opacity: .7; }
+
+  .page {
+    position: absolute; top: 0; left: var(--w); width: var(--w); height: var(--h);
+    border-radius: 2px 5px 5px 2px; overflow: hidden;
+    background:
+      linear-gradient(90deg, rgba(60,40,10,.14), rgba(60,40,10,0) 8%),
+      linear-gradient(180deg, #faf4e6, #f3e9d3);
+    box-shadow: 0 26px 50px rgba(0,0,0,.5), 0 3px 10px rgba(0,0,0,.3);
+  }
+  .page::before, .inside::before {
+    content: ""; position: absolute; inset: 3.2%; border: 1px solid rgba(166,122,48,.5); pointer-events: none;
+  }
+  .page::after, .inside::after {
+    content: ""; position: absolute; inset: 4.2%; border: .5px solid rgba(166,122,48,.3); pointer-events: none;
+  }
+  #ink { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  #cover {
+    position: absolute; top: 0; left: var(--w); width: var(--w); height: var(--h);
+    transform-origin: left center; transform-style: preserve-3d;
+    transform: translateZ(1px) rotateY(0deg);
+    transition: transform 1.4s var(--ease), opacity .5s ease;
+    cursor: pointer; outline: none;
+  }
+  #book.open #cover { transform: translateZ(1px) rotateY(-180deg); cursor: default; }
+  #book.open.narrow #cover { opacity: 0; transition: transform 1.4s var(--ease), opacity .6s ease .8s; }
+  .face {
+    position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    border-radius: 2px 5px 5px 2px; overflow: hidden;
+  }
+  .front { box-shadow: 0 26px 50px rgba(0,0,0,.55), 0 3px 10px rgba(0,0,0,.35); background: #22304d; }
+  .front canvas, .front svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .front .fold { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(0,0,0,.28), rgba(0,0,0,0) 5%); }
+  #cover:focus-visible .front { box-shadow: 0 0 0 3px rgba(214,178,105,.8), 0 26px 50px rgba(0,0,0,.55); }
+  .inside {
+    transform: rotateY(180deg); border-radius: 5px 2px 2px 5px;
+    background:
+      linear-gradient(270deg, rgba(60,40,10,.16), rgba(60,40,10,0) 8%),
+      linear-gradient(180deg, #faf4e6, #f3e9d3);
+  }
+  .inside svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  /* kleine Papierschnitt-Scheiben auf der linken Innenseite */
+  .cut { position: absolute; border-radius: 50%; box-shadow: 0 2px 3px rgba(40,25,10,.28), 0 6px 10px rgba(40,25,10,.12); }
+  .cut.a { left: 33%; top: 20%; width: 24%; aspect-ratio: 1; background: #d9a441; }
+  .cut.b { left: 47%; top: 25%; width: 17%; aspect-ratio: 1; background: #c46a6a; }
+  .cut.c { left: 40%; top: 33%; width: 11%; aspect-ratio: 1; background: #4f8f8c; }
+
+  #sparks { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 5; }
+
+  .hint {
+    position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); text-align: center;
+    font-size: 18px; letter-spacing: .08em; color: #d8c08a; opacity: .85;
+    animation: pulse 2.4s ease-in-out infinite; transition: opacity .5s; pointer-events: none;
+  }
+  .hint.gone { opacity: 0; animation: none; }
+  @keyframes pulse { 50% { opacity: .4; } }
+  #again {
+    position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    font: 600 16px "Cormorant Garamond", Georgia, serif; letter-spacing: .06em; color: #ecd9a6;
+    background: rgba(40,30,50,.6); border: 1px solid rgba(214,178,105,.6); border-radius: 999px;
+    padding: 7px 18px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .6s;
+  }
+  #again.show { opacity: 1; pointer-events: auto; }
+</style>
+</head>
+<body>
+
+<!-- Goldfolie (matt, ohne Glanzlauf) und Prägung -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="foil" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="142">
+      <stop offset="0" stop-color="#a77a2c"/>
+      <stop offset=".3" stop-color="#d1aa5c"/>
+      <stop offset=".5" stop-color="#ddbd78"/>
+      <stop offset=".72" stop-color="#c39848"/>
+      <stop offset="1" stop-color="#9c6f26"/>
+    </linearGradient>
+    <!-- Prägung: helle Kante oben, dunkle Kante unten, kein Leuchten -->
+    <filter id="press" x="-10%" y="-10%" width="120%" height="120%">
+      <feOffset in="SourceAlpha" dx="0" dy="-.16" result="up"/>
+      <feFlood flood-color="#fff4d6" flood-opacity=".6"/>
+      <feComposite in2="up" operator="in" result="hl"/>
+      <feOffset in="SourceAlpha" dx="0" dy=".2" result="dn"/>
+      <feFlood flood-color="#2a1a05" flood-opacity=".55"/>
+      <feComposite in2="dn" operator="in" result="sh"/>
+      <feMerge><feMergeNode in="sh"/><feMergeNode in="hl"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <!-- aufgelegtes Papier: weicher Schatten nach unten -->
+    <filter id="lift" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy=".7" stdDeviation=".9" flood-color="#0d0805" flood-opacity=".42"/>
+    </filter>
+    <g id="corner" fill="none" stroke-linecap="round">
+      <path d="M0 26 C0 10 10 0 26 0" stroke-width=".85"/>
+      <path d="M3 32 C3 15 15 3 32 3" stroke-width=".35"/>
+      <path d="M6 19 C6 10 10 6 19 6 C24 6 26 10 23 12.6 C20.4 14.8 17.2 12.2 19.2 10.2" stroke-width=".6"/>
+      <path d="M6 19 C6 24 9 26 11.5 24 C13.2 22.6 12 20.4 10.4 21" stroke-width=".45"/>
+      <path d="M19 6 C24 6 26 9 24 11.5" stroke-width=".3"/>
+      <path d="M14 40 C10 34 10 30 13 27" stroke-width=".4"/>
+      <path d="M40 14 C34 10 30 10 27 13" stroke-width=".4"/>
+      <circle cx="10" cy="10" r="1.5" stroke="none"/>
+      <circle cx="14" cy="40.5" r=".7" stroke="none"/>
+      <circle cx="40.5" cy="14" r=".7" stroke="none"/>
+    </g>
+    <path id="diamond" d="M0 -2.2 L1.3 0 L0 2.2 L-1.3 0 Z"/>
+    <path id="star4" d="M0 -3 C.25 -.6 .6 -.25 3 0 C.6 .25 .25 .6 0 3 C-.25 .6 -.6 .25 -3 0 C-.6 -.25 -.25 -.6 0 -3 Z"/>
+  </defs>
+</svg>
+
+<div id="stage">
+ <div id="tilt">
+  <div id="book">
+    <div class="page"><div class="grain"></div><canvas id="ink"></canvas></div>
+    <div id="cover" role="button" tabindex="0" aria-label="Karte öffnen">
+      <div class="face front">
+        <canvas id="art"></canvas>
+        <div class="grain"></div>
+        <svg viewBox="0 0 100 142" preserveAspectRatio="none">
+          <g filter="url(#press)">
+            <rect x="4" y="4" width="92" height="134" fill="none" stroke="url(#foil)" stroke-width=".8"/>
+            <rect x="6.6" y="6.6" width="86.8" height="128.8" fill="none" stroke="url(#foil)" stroke-width=".3"/>
+            <g stroke="url(#foil)" fill="url(#foil)">
+              <use href="#corner" transform="translate(4 4)"/>
+              <use href="#corner" transform="translate(96 4) scale(-1 1)"/>
+              <use href="#corner" transform="translate(4 138) scale(1 -1)"/>
+              <use href="#corner" transform="translate(96 138) scale(-1 -1)"/>
+            </g>
+            <g fill="url(#foil)">
+              <use href="#diamond" transform="translate(50 4)"/>
+              <use href="#diamond" transform="translate(50 138)"/>
+              <use href="#diamond" transform="translate(4 71) rotate(90)"/>
+              <use href="#diamond" transform="translate(96 71) rotate(90)"/>
+            </g>
+            <g id="rays" stroke="url(#foil)" stroke-linecap="round"></g>
+          </g>
+          <!-- Medaillon: aufgelegte Papierscheibe -->
+          <circle cx="50" cy="62" r="24.5" fill="#f3e8d2" filter="url(#lift)"/>
+          <g filter="url(#press)">
+            <circle cx="50" cy="62" r="23" fill="none" stroke="url(#foil)" stroke-width=".8"/>
+            <circle cx="50" cy="62" r="21" fill="none" stroke="url(#foil)" stroke-width=".25" stroke-dasharray=".35 1.1"/>
+            <use href="#diamond" fill="url(#foil)" transform="translate(50 41.6) scale(.7)"/>
+            <use href="#diamond" fill="url(#foil)" transform="translate(50 82.4) scale(.7)"/>
+            <text x="50" y="61" text-anchor="middle" font-family="'Dancing Script', 'Brush Script MT', cursive" font-weight="700" font-size="10.5" fill="url(#foil)">Alles Gute</text>
+            <text x="50" y="68.6" text-anchor="middle" font-family="'Cormorant Garamond', Georgia, serif" font-weight="600" font-size="3.3" letter-spacing=".9" fill="url(#foil)">ZUM GEBURTSTAG</text>
+            <path d="M37 72.2 H47 M53 72.2 H63" stroke="url(#foil)" stroke-width=".35" fill="none"/>
+            <use href="#diamond" fill="url(#foil)" transform="translate(50 72.2) scale(.55)"/>
+          </g>
+          <!-- Namensschild aus Papier -->
+          <path d="M30 106.5 H70 L67.5 111.5 L70 116.5 H30 L32.5 111.5 Z" fill="#f3e8d2" filter="url(#lift)"/>
+          <g filter="url(#press)">
+            <path d="M32.6 107.6 H67.4 L65.4 111.5 L67.4 115.4 H32.6 L34.6 111.5 Z" fill="none" stroke="url(#foil)" stroke-width=".3"/>
+            <text x="50" y="114.2" text-anchor="middle" font-family="'Dancing Script', 'Brush Script MT', cursive" font-weight="700" font-size="7.6" fill="url(#foil)">Julia</text>
+          </g>
+        </svg>
+        <div class="fold"></div>
+      </div>
+      <div class="face inside">
+        <div class="cut a"></div><div class="cut b"></div><div class="cut c"></div>
+        <div class="grain"></div>
+        <svg viewBox="0 0 100 142" preserveAspectRatio="none">
+          <g filter="url(#press)">
+            <g stroke="url(#foil)" fill="url(#foil)">
+              <use href="#corner" transform="translate(4.2 4.2) scale(.8)"/>
+              <use href="#corner" transform="translate(95.8 4.2) scale(-.8 .8)"/>
+              <use href="#corner" transform="translate(4.2 137.8) scale(.8 -.8)"/>
+              <use href="#corner" transform="translate(95.8 137.8) scale(-.8 -.8)"/>
+            </g>
+            <text x="50" y="76" text-anchor="middle" font-family="'Dancing Script', 'Brush Script MT', cursive" font-weight="700" font-size="9.5" fill="url(#foil)">Herzlichen</text>
+            <text x="50" y="87" text-anchor="middle" font-family="'Dancing Script', 'Brush Script MT', cursive" font-weight="700" font-size="9.5" fill="url(#foil)">Glückwunsch</text>
+            <path d="M34 93 H47 M53 93 H66" stroke="url(#foil)" stroke-width=".35"/>
+            <use href="#diamond" fill="url(#foil)" transform="translate(50 93) scale(.55)"/>
+            <text x="50" y="100" text-anchor="middle" font-family="'Cormorant Garamond', Georgia, serif" font-weight="600" font-size="3.3" letter-spacing=".9" fill="url(#foil)">ZUM GEBURTSTAG</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </div>
+ </div>
+</div>
+
+<canvas id="sparks" hidden></canvas>
+<div class="hint" id="hint">Zum Öffnen auf die Karte tippen</div>
+<button id="again" type="button">↺ Nochmal ansehen</button>
+
+<script>
+'use strict';
+
+/* ---------------- Text der Karte ---------------- */
+const PARAS = [
+  { t: 'Liebe Julia,', gap: 0.45 },
+  { t: 'ich wünsche dir zum Geburtstag alles Liebe und Gute.', gap: 0.4 },
+  { t: 'Das Leben besteht aus Vielfalt, die im Alltag oft untergeht. Ich wünsche dir für das neue Lebensjahr viele Momente der Vielfalt, die dich aus dem Alltag holen und dich noch lange auf diese zurückblicken lassen. Dass du Dinge, die dich aktuell eher unglücklich machen, im letzten Lebensjahr zurücklassen kannst und dafür im neuen umso mehr Dinge findest, die dich glücklich machen.', gap: 0.4 },
+  { t: 'Das Wichtigste, durfte ich feststellen, ist am Ende aber immer die Gesundheit. Deswegen mach weiter Sport, hab Spaß, aber achte immer auf dich und bleib gesund.', gap: 0.55 },
+  { t: 'Alles Liebe,', align: 'right', gap: 0 },
+  { t: 'Yannik', align: 'right', gap: 0 },
+];
+const CPS = 30;                       // Schreibtempo: etwa Zeichen pro Sekunde
+const INK = '#22306a';
+const FONT = (fs) => `500 ${fs}px Caveat, "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive`;
+
+/* ---------------- Leuchtfontänen (aus Witch's Hand, js/fountains.js) ---------------- */
+const PAL = [
+  [[255, 250, 232], [255, 206, 92], [214, 96, 18]],
+  [[255, 244, 214], [255, 160, 52], [178, 40, 8]],
+  [[255, 255, 255], [255, 236, 178], [232, 150, 60]],
+  [[250, 240, 255], [188, 140, 255], [92, 44, 190]],
+];
+const pickPal = () => { const r = Math.random(); return r < 0.46 ? 0 : r < 0.72 ? 1 : r < 0.89 ? 2 : 3; };
+const rnd = (a, b) => a + Math.random() * (b - a);
+const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+let spriteCache = null;
+function sprites() {
+  if (spriteCache) return spriteCache;
+  const streak = [], dot = [], star = [];
+  for (const [core, body, ember] of PAL) {
+    const stages = [[core, body], [body, body], [body, ember], [ember, ember]];
+    streak.push(stages.map(([head, tail]) => {
+      const c = sheet(128, 24), g = c.getContext('2d');
+      for (const [hh, k] of [[11, 0.14], [6, 0.3], [2.4, 1]]) {
+        const gr = g.createLinearGradient(0, 0, 128, 0); gr.addColorStop(0, rgba(tail, 0)); gr.addColorStop(0.62, rgba(tail, 0.55 * k)); gr.addColorStop(0.94, rgba(head, k)); gr.addColorStop(1, rgba(head, 0));
+        g.fillStyle = gr; g.beginPath(); g.moveTo(0, 12); g.quadraticCurveTo(86, 12 - hh, 119, 12 - hh * 0.55); g.quadraticCurveTo(130, 12, 119, 12 + hh * 0.55); g.quadraticCurveTo(86, 12 + hh, 0, 12); g.fill();
+      }
+      return c;
+    }));
+    dot.push(stages.map(([head, tail]) => {
+      const c = sheet(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, rgba(head, 1)); gr.addColorStop(0.13, rgba(head, 0.92)); gr.addColorStop(0.3, rgba(tail, 0.34)); gr.addColorStop(0.62, rgba(tail, 0.08)); gr.addColorStop(1, rgba(tail, 0));
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c;
+    }));
+    const c = sheet(96, 96), g = c.getContext('2d');
+    for (const [rot, len] of [[0, 46], [Math.PI / 2, 46], [Math.PI / 4, 22], [-Math.PI / 4, 22]]) {
+      g.save(); g.translate(48, 48); g.rotate(rot); const gr = g.createLinearGradient(-len, 0, len, 0); gr.addColorStop(0, rgba(body, 0)); gr.addColorStop(0.5, rgba(core, 0.95)); gr.addColorStop(1, rgba(body, 0));
+      g.fillStyle = gr; g.beginPath(); g.moveTo(-len, 0); g.lineTo(0, -2.1); g.lineTo(len, 0); g.lineTo(0, 2.1); g.fill(); g.restore();
+    }
+    g.drawImage(dot[dot.length - 1][0], 30, 30, 36, 36); star.push(c);
+  }
+  return (spriteCache = { streak, dot, star });
+}
+function fountains(canvas, rect, ms = 3800) {
+  const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight, cx = canvas.getContext('2d');
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); canvas.hidden = false;
+  const S = sprites(), h = rect.height, mid = rect.left + rect.width / 2, off = Math.min(rect.width * 0.36, 420), y0 = rect.top + rect.height * 0.93;
+  const u = Math.max(0.55, Math.min(1.35, h / 560)), G = h * 1.55;
+  const dense = Math.max(0.5, Math.min(1, Math.min(W, H) / 800)) * Math.max(0.65, Math.min(1.15, h / 560));
+  const MAX = Math.round(3600 * dense), parts = [], acc = [[0, 0, 0, 0], [0, 0, 0, 0]];
+  let raf = 0, dead = false, last = performance.now(), t = 0, opened = false, finale = false;
+  const add = (p) => { if (parts.length < MAX) parts.push(p); };
+  const emit = (type, side, power) => {
+    const x = mid + side * off, lean = -side * (0.2 + 0.05 * Math.sin(t * 5.1 + side * 2)) + 0.035 * Math.sin(t * 13 + side);
+    const spread = [0.19, 0.55, 0.27, 0.46][type], ang = -Math.PI / 2 + lean + (Math.random() + Math.random() + Math.random() - 1.5) * spread;
+    const v = h * [rnd(1.08, 1.82), rnd(0.55, 1.4), rnd(1.18, 1.6), rnd(0.85, 1.65)][type] * power * (0.94 + 0.08 * Math.sin(t * 9.7 + side * 4));
+    add({ type, x: x + rnd(-4, 4) * u, y: y0 + rnd(-3, 3), vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, age: 0, max: [rnd(0.8, 1.65), rnd(0.35, 0.9), rnd(0.58, 0.95), rnd(1.6, 2.6)][type],
+      s: [rnd(0.7, 1.35), rnd(0.55, 1), rnd(1, 1.35), rnd(0.55, 1.15)][type], pal: pickPal(), ph: rnd(0, 6.28), drag: [0.62, 1.5, 0.5, 1.75][type], bounce: type === 0 });
+  };
+  const burst = (p) => {
+    const n = Math.round(rnd(9, 16) * dense), base = rnd(0, 6.28);
+    for (let i = 0; i < n; i++) { const a = base + (i / n) * 6.283 + rnd(-0.2, 0.2), v = h * rnd(0.16, 0.42); add({ type: 4, x: p.x, y: p.y, vx: Math.cos(a) * v + p.vx * 0.25, vy: Math.sin(a) * v + p.vy * 0.25, age: 0, max: rnd(0.28, 0.62), s: rnd(0.55, 0.95), pal: p.pal, ph: rnd(0, 6.28), drag: 2.6 }); }
+    add({ type: 5, x: p.x, y: p.y, vx: 0, vy: 0, age: 0, max: 0.16, s: rnd(0.9, 1.3), pal: p.pal, ph: 0, drag: 0 });
+  };
+  const draw = (img, x, y, ang, len, wid, alpha, ax = 0.5) => {
+    if (alpha <= 0.01) return;
+    const c = Math.cos(ang), s = Math.sin(ang); cx.globalAlpha = Math.min(1, alpha);
+    cx.setTransform(c * dpr, s * dpr, -s * dpr, c * dpr, x * dpr, y * dpr); cx.drawImage(img, -len * ax, -wid / 2, len, wid);
+  };
+  const step = (dt) => {
+    t += dt; const T = ms / 1000;
+    const on = t < T, rise = Math.min(1, t / 0.28), fall = Math.max(0, Math.min(1, (T - t) / 0.85));
+    const flow = on ? (0.3 + 0.7 * rise) * (0.25 + 0.75 * fall) : 0, power = (0.62 + 0.38 * rise) * (0.66 + 0.34 * fall);
+    if (on) for (const [si, side] of [[0, -1], [1, 1]]) {
+      if (!opened) for (let i = 0; i < 110 * dense; i++) emit(i % 3 === 0 ? 1 : 0, side, rnd(0.55, 1.05));
+      [430, 400, 11, 105].forEach((rate, type) => { acc[si][type] += rate * dense * flow * dt; while (acc[si][type] >= 1) { acc[si][type]--; emit(type, side, power); } });
+    }
+    opened = true;
+    if (!finale && t >= T - 1.15) {
+      finale = true;
+      for (const side of [-1, 1]) { for (let i = 0; i < 90 * dense; i++) emit(i % 4 === 0 ? 3 : 0, side, rnd(0.9, 1.12)); for (let i = 0; i < Math.max(2, Math.round(4 * dense)); i++) emit(2, side, rnd(1.02, 1.2)); }
+    }
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i]; p.age += dt;
+      if (p.age >= p.max || p.y > H + 40) { if (p.type === 2 && p.age >= p.max) burst(p); parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
+      const k = Math.exp(-p.drag * dt); p.vx *= k; p.vy = p.vy * k + G * (p.type === 3 ? 0.62 : p.type === 4 ? 0.55 : 1) * dt;
+      if (p.type === 3) p.vx += Math.sin(t * 3.2 + p.ph) * h * 0.1 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.bounce && p.vy > 0 && p.y > y0) { p.y = y0; p.vy *= -rnd(0.18, 0.34); p.vx = p.vx * 0.7 + rnd(-0.08, 0.08) * h; p.bounce = false; p.max = Math.min(p.max, p.age + rnd(0.18, 0.4)); p.s *= 0.7; }
+    }
+    cx.setTransform(1, 0, 0, 1, 0, 0); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; cx.clearRect(0, 0, canvas.width, canvas.height);
+    cx.globalCompositeOperation = 'lighter';
+    const glow = on ? Math.min(1, t / 0.12) * (0.2 + 0.8 * fall) : Math.max(0, 0.2 - (t - T) * 0.6);
+    if (glow > 0) for (const side of [-1, 1]) {
+      const x = mid + side * off, fl = 0.86 + 0.14 * Math.sin(t * 37 + side * 3) * Math.sin(t * 23 + side), lean = -Math.PI / 2 - side * 0.2;
+      draw(S.dot[1][1], x, y0 + 3 * u, 0, 340 * u, 54 * u, 0.55 * glow * fl);
+      draw(S.dot[0][1], x + Math.cos(lean) * h * 0.14 * power, y0 + Math.sin(lean) * h * 0.14 * power, lean, h * 0.5 * power, 62 * u, 0.5 * glow * fl);
+      draw(S.dot[2][0], x + Math.cos(lean) * h * 0.04, y0 + Math.sin(lean) * h * 0.04, lean, 120 * u * fl, 30 * u, 0.95 * glow);
+      draw(S.dot[2][0], x, y0, 0, 62 * u * fl, 62 * u * fl, glow);
+      draw(S.star[0], x, y0, 0.25 * Math.sin(t * 2 + side), 150 * u * fl, 150 * u * fl, 0.55 * glow);
+      const f2 = t - (T - 1.15); if (f2 > 0 && f2 < 0.3) draw(S.dot[0][0], x, y0, 0, (150 + 420 * f2) * u, (150 + 420 * f2) * u, 0.6 * (1 - f2 / 0.3));
+      if (t < 0.45) draw(S.dot[0][0], x, y0, 0, (90 + 520 * t) * u, (90 + 520 * t) * u, 0.8 * (1 - t / 0.45));
+    }
+    for (const p of parts) {
+      const f = p.age / p.max, stage = f < 0.16 ? 0 : f < 0.48 ? 1 : f < 0.76 ? 2 : 3, fade = f < 0.7 ? 1 : (1 - f) / 0.3;
+      const sp = Math.hypot(p.vx, p.vy), ang = Math.atan2(p.vy, p.vx);
+      if (p.type === 0 || p.type === 4) {
+        const len = Math.max(5 * u, Math.min(sp * (p.type === 0 ? 0.062 : 0.085), h * 0.12)) * p.s, wid = (p.type === 0 ? 9.2 : 7) * u * p.s * (1 - 0.4 * f);
+        const flick = p.type === 4 && f > 0.45 ? (Math.sin(p.age * 70 + p.ph) > 0 ? 1 : 0.25) : 1;
+        draw(S.streak[p.pal][stage], p.x, p.y, ang, len, wid, fade * flick, 0.93);
+        draw(S.dot[p.pal][stage], p.x, p.y, 0, 11 * u * p.s, 11 * u * p.s, 0.6 * fade * flick);
+      } else if (p.type === 1) {
+        draw(S.dot[p.pal][Math.min(3, stage + 1)], p.x, p.y, ang, (7 + sp * 0.012) * u * p.s, 6 * u * p.s, 0.85 * fade);
+      } else if (p.type === 2) {
+        draw(S.streak[p.pal][0], p.x, p.y, ang, Math.min(sp * 0.1, h * 0.17), 13 * u * p.s, 0.95, 0.93);
+        draw(S.dot[p.pal][0], p.x, p.y, 0, 30 * u * p.s, 30 * u * p.s, 1);
+      } else if (p.type === 3) {
+        const tw = Math.pow(Math.max(0, Math.sin(p.age * (11 + p.ph) + p.ph * 3)), 6), q = Math.min(1, (1 - f) * 2.2);
+        draw(S.dot[p.pal][stage > 2 ? 2 : 1], p.x, p.y, 0, 7.5 * u * p.s, 7.5 * u * p.s, (0.35 + 0.55 * tw) * q);
+        if (tw > 0.2) draw(S.star[p.pal], p.x, p.y, p.ph, 34 * u * p.s * tw, 34 * u * p.s * tw, tw * q);
+      } else {
+        const g = (46 + 70 * f) * u * p.s; draw(S.dot[p.pal][0], p.x, p.y, 0, g, g, 0.9 * (1 - f)); draw(S.star[p.pal], p.x, p.y, 0, g * 1.5, g * 1.5, 1 - f);
+      }
+    }
+    return on || parts.length > 0;
+  };
+  const stop = () => { if (dead) return; dead = true; cancelAnimationFrame(raf); cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, canvas.width, canvas.height); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; canvas.hidden = true; };
+  const frame = (now) => {
+    if (dead) return;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
+    if (step(dt)) raf = requestAnimationFrame(frame); else stop();
+  };
+  raf = requestAnimationFrame(frame);
+  return stop;
+}
+
+/* ---------------- Aufbau ---------------- */
+const $ = (id) => document.getElementById(id);
+const book = $('book'), cover = $('cover'), art = $('art'), ink = $('ink'), hint = $('hint'), again = $('again');
+const actx = art.getContext('2d'), ictx = ink.getContext('2d');
+const DPR = Math.min(devicePixelRatio || 1, 2);
+let W = 400, H = 568, wide = true;
+
+// Papierkorn: einmal erzeugen, als Kachel für alle Flächen
+(function makeGrain() {
+  const c = sheet(320, 320), g = c.getContext('2d'), img = g.createImageData(320, 320), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = 200 + Math.random() * 55;
+    d[i] = v; d[i + 1] = v * 0.98; d[i + 2] = v * 0.94; d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  g.lineCap = 'round';
+  for (let i = 0; i < 70; i++) {                      // feine Fasern
+    const x = Math.random() * 320, y = Math.random() * 320, a = Math.random() * 6.28, l = 6 + Math.random() * 18;
+    g.strokeStyle = `rgba(${Math.random() < 0.5 ? '120,100,70' : '255,250,240'},${0.18 + Math.random() * 0.2})`;
+    g.lineWidth = 0.5 + Math.random() * 0.6;
+    g.beginPath(); g.moveTo(x, y);
+    g.quadraticCurveTo(x + Math.cos(a + 0.6) * l * 0.5, y + Math.sin(a + 0.6) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+  document.documentElement.style.setProperty('--grain', `url(${c.toDataURL('image/png')})`);
+})();
+
+// kurzer, ruhender Strahlenkranz um das Medaillon
+(function decorate() {
+  const NS = 'http://www.w3.org/2000/svg', rays = $('rays');
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2, long = i % 3 === 0, r1 = 27.5, r2 = long ? 33.5 : 30.5;
+    const l = document.createElementNS(NS, 'line');
+    l.setAttribute('x1', 50 + Math.cos(a) * r1); l.setAttribute('y1', 62 + Math.sin(a) * r1);
+    l.setAttribute('x2', 50 + Math.cos(a) * r2); l.setAttribute('y2', 62 + Math.sin(a) * r2);
+    l.setAttribute('stroke-width', long ? '.45' : '.22');
+    rays.appendChild(l);
+  }
+})();
+
+function layout() {
+  const vw = innerWidth, vh = innerHeight, avail = vh - 96;
+  W = Math.min(440, (vw - 40) / 2, avail / 1.42);
+  wide = W >= 250;
+  if (!wide) W = Math.min(460, vw - 28, avail / 1.42);
+  W = Math.floor(W); H = Math.floor(W * 1.42);
+  document.documentElement.style.setProperty('--w', W + 'px');
+  document.documentElement.style.setProperty('--h', H + 'px');
+  book.classList.toggle('narrow', !wide);
+  art.width = Math.round(W * DPR); art.height = Math.round(H * DPR);
+  ink.width = Math.round(W * DPR); ink.height = Math.round(H * DPR);
+  buildInk();
+  renderInk(state === 'closed' ? 0 : writeT());
+  drawArt(performance.now() / 1000);
+}
+
+/* ---------------- Vorderseite: Papierschnitt, langsam in Bewegung ---------------- */
+const DISCS = [
+  { c: '#d9a441', x: 0.8, y: 0.2, r: 0.33, s: 0.21, p: 0 },     // Ocker
+  { c: '#c46a6a', x: 0.14, y: 0.33, r: 0.22, s: 0.17, p: 1.4 },  // Rosé
+  { c: '#4f8f8c', x: 0.63, y: 0.36, r: 0.09, s: 0.25, p: 2.6 },  // Petrol
+];
+const WAVES = [
+  { y: 0.44, c: '#3e6f86', a: 0.05, f: 1.2, s: 0.23, p: 0.0 },
+  { y: 0.52, c: '#7b5a8c', a: 0.045, f: 1.6, s: 0.19, p: 1.3 },
+  { y: 0.6, c: '#c9744a', a: 0.05, f: 1.1, s: 0.26, p: 2.1 },
+  { y: 0.68, c: '#e0b25a', a: 0.04, f: 1.9, s: 0.21, p: 3.4 },
+  { y: 0.76, c: '#d48a8a', a: 0.045, f: 1.4, s: 0.24, p: 4.2 },
+  { y: 0.84, c: '#3f7f7a', a: 0.04, f: 1.7, s: 0.2, p: 5.0 },
+  { y: 0.92, c: '#2b3b5e', a: 0.03, f: 2.1, s: 0.18, p: 0.7 },
+];
+function paperShadow(g, on) {
+  g.shadowColor = on ? 'rgba(15,10,5,0.38)' : 'transparent';
+  g.shadowBlur = on ? 7 * DPR : 0;
+  g.shadowOffsetY = on ? 2.5 * DPR : 0;
+  g.shadowOffsetX = 0;
+}
+function drawArt(t) {
+  const g = actx, w = W, h = H;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  paperShadow(g, false);
+  const base = g.createLinearGradient(0, 0, 0, h); base.addColorStop(0, '#26355a'); base.addColorStop(1, '#1c2744');
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  for (const d of DISCS) {
+    const x = w * (d.x + 0.03 * Math.sin(t * d.s + d.p)), y = h * (d.y + 0.015 * Math.cos(t * d.s * 0.8 + d.p));
+    paperShadow(g, true);
+    g.fillStyle = d.c; g.beginPath(); g.arc(x, y, w * d.r, 0, 6.283); g.fill();
+    paperShadow(g, false);
+    g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1;
+    g.beginPath(); g.arc(x, y, w * d.r - 0.5, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
+  }
+  for (const L of WAVES) {
+    const pts = [];
+    for (let x = -10; x <= w + 10; x += 5) {
+      pts.push([x, h * L.y + Math.sin((x / w) * Math.PI * 2 * L.f + t * L.s + L.p) * h * L.a + Math.sin((x / w) * 5.3 - t * L.s * 0.7 + L.p) * h * 0.008]);
+    }
+    g.beginPath(); g.moveTo(-10, h + 10);
+    for (const [x, y] of pts) g.lineTo(x, y);
+    g.lineTo(w + 10, h + 10); g.closePath();
+    paperShadow(g, true); g.fillStyle = L.c; g.fill(); paperShadow(g, false);
+    g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y + 0.6) : g.moveTo(x, y + 0.6)));
+    g.strokeStyle = 'rgba(255,255,255,0.13)'; g.lineWidth = 1; g.stroke();   // helle Schnittkante
+  }
+}
+
+/* ---------------- Schrift: Zeile für Zeile „geschrieben“ ---------------- */
+let lines = [], total = 0, fsz = 20;
+function wrapAt(fs, maxW) {
+  ictx.font = FONT(fs);
+  const out = [];
+  for (const p of PARAS) {
+    let cur = '';
+    for (const word of p.t.split(' ')) {
+      const test = cur ? cur + ' ' + word : word;
+      if (cur && ictx.measureText(test).width > maxW) { out.push({ text: cur, align: p.align }); cur = word; }
+      else cur = test;
+    }
+    out.push({ text: cur, align: p.align, end: true, gap: p.gap });
+  }
+  let y = fs * 0.95;
+  for (const l of out) { l.y = y; y += fs * 1.1 + (l.end ? l.gap * fs : 0); }
+  return { out, height: out[out.length - 1].y + fs * 0.35 };
+}
+function buildInk() {
+  const padX = W * 0.105, padT = H * 0.07, padB = H * 0.065, maxW = W - 2 * padX, maxH = H - padT - padB;
+  let fs = W * 0.1, res = wrapAt(fs, maxW);
+  while (fs > 6 && res.height > maxH) { fs -= 0.25; res = wrapAt(fs, maxW); }
+  fsz = fs; ictx.font = FONT(fs);
+  const speed = fs * 0.42 * CPS;
+  let t = 0;
+  lines = res.out.map((l) => {
+    const n = l.text.length, cum = [0];
+    for (let i = 1; i <= n; i++) cum.push(ictx.measureText(l.text.slice(0, i)).width);
+    const x = padX + (l.align === 'right' ? maxW - cum[n] : 0), y = padT + l.y;
+    const starts = [], ends = [];
+    for (let i = 0; i < n; i++) {
+      const ch = l.text[i];
+      starts.push(t); t += (cum[i + 1] - cum[i]) / speed; ends.push(t);
+      if ('.!?'.includes(ch)) t += 0.3; else if (ch === ',') t += 0.12;
+    }
+    t += l.end ? 0.32 : 0.05;
+    return { text: l.text, x, y, cum, starts, ends };
+  });
+  total = t;
+}
+function renderInk(t) {
+  const g = ictx;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.clearRect(0, 0, W, H);
+  g.font = FONT(fsz); g.fillStyle = INK; g.textBaseline = 'alphabetic';
+  for (const l of lines) {
+    const n = l.text.length;
+    if (!n || t <= l.starts[0]) break;
+    if (t >= l.ends[n - 1]) { g.fillText(l.text, l.x, l.y); continue; }
+    let k = 0; while (k < n && l.ends[k] <= t) k++;
+    const f = t < l.starts[k] ? 0 : (t - l.starts[k]) / (l.ends[k] - l.starts[k]);
+    const rx = l.x + l.cum[k] + f * (l.cum[k + 1] - l.cum[k]);
+    g.save();
+    g.beginPath(); g.rect(l.x - fsz * 0.4, l.y - fsz * 1.25, rx - l.x + fsz * 0.4, fsz * 1.9); g.clip();
+    g.fillText(l.text, l.x, l.y);
+    g.restore();
+    break;
+  }
+}
+
+/* ---------------- Ablauf ---------------- */
+let state = 'closed', openedAt = 0, stopSparks = null, timers = [];
+const WRITE_DELAY = 1.5;
+const writeT = () => Math.max(0, (performance.now() - openedAt) / 1000 - WRITE_DELAY);
+
+function open() {
+  if (state !== 'closed') return;
+  state = 'open'; openedAt = performance.now();
+  book.classList.add('open'); hint.classList.add('gone');
+  cover.setAttribute('aria-label', 'Geöffnete Geburtstagskarte');
+  timers.push(setTimeout(() => {
+    const top = book.getBoundingClientRect().top;
+    const width = wide ? 2 * W : Math.min(innerWidth * 0.95, 2 * W);
+    stopSparks = fountains($('sparks'), { left: innerWidth / 2 - width / 2, top, width, height: H }, 3800);
+  }, 450));
+}
+function reset() {
+  timers.forEach(clearTimeout); timers = [];
+  if (stopSparks) { stopSparks(); stopSparks = null; }
+  again.classList.remove('show');
+  book.classList.remove('open');
+  state = 'closing';
+  cover.setAttribute('aria-label', 'Karte öffnen');
+  timers.push(setTimeout(() => { state = 'closed'; renderInk(0); hint.classList.remove('gone'); }, 1450));
+}
+
+/* ---------------- leichtes Neigen (Maus, Finger, sonst sanftes Wiegen) ---------------- */
+const tiltEl = $('tilt'), stage = $('stage');
+const MAX_Y = 9, MAX_X = 6;
+let aim = null, rx = 0, ry = 0, drag = null, moved = false, lastFrame = performance.now();
+function aimAt(x, y) {
+  const r = book.getBoundingClientRect();
+  const nx = Math.max(-1, Math.min(1, (x - (r.left + r.width / 2)) / (r.width / 2)));
+  const ny = Math.max(-1, Math.min(1, (y - (r.top + r.height / 2)) / (r.height / 2)));
+  aim = { x: -ny * MAX_X, y: nx * MAX_Y };
+}
+stage.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') { aimAt(e.clientX, e.clientY); return; }
+  if (!drag) return;
+  if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) moved = true;
+  aimAt(e.clientX, e.clientY);
+});
+stage.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse') return;
+  drag = { x: e.clientX, y: e.clientY }; moved = false; aimAt(e.clientX, e.clientY);
+});
+const release = (e) => { if (e.pointerType !== 'mouse') { drag = null; aim = null; } };
+stage.addEventListener('pointerup', release);
+stage.addEventListener('pointercancel', release);
+stage.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') aim = null; });
+function updateTilt(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
+  const t = now / 1000;
+  const tx = aim ? aim.x : 2.2 * Math.sin(t * 0.55), ty = aim ? aim.y : 3.2 * Math.sin(t * 0.41 + 1);
+  const k = 1 - Math.exp(-dt * (aim ? 9 : 2.5));
+  rx += (tx - rx) * k; ry += (ty - ry) * k;
+  tiltEl.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+}
+
+cover.addEventListener('click', () => { if (!moved) open(); moved = false; });
+cover.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+again.addEventListener('click', reset);
+addEventListener('resize', layout);
+addEventListener('orientationchange', () => setTimeout(layout, 250));
+
+let lastArt = 0;
+function loop(now) {
+  updateTilt(now);
+  const coverVisible = state !== 'open' || (now - openedAt) < 1500;
+  if (coverVisible && now - lastArt > 33) { lastArt = now; drawArt(now / 1000); }   // Papier bewegt sich ruhig, 30 Bilder/s reichen
+  if (state === 'open') {
+    const wt = writeT();
+    renderInk(wt);
+    if (wt > total + 0.4 && !again.classList.contains('show')) again.classList.add('show');
+  }
+  requestAnimationFrame(loop);
+}
+
+const fontsReady = document.fonts && document.fonts.load
+  ? Promise.race([Promise.all([document.fonts.load(FONT(40)), document.fonts.load('700 20px "Dancing Script"')]), new Promise((r) => setTimeout(r, 2500))])
+  : Promise.resolve();
+layout();
+requestAnimationFrame(loop);
+fontsReady.then(() => layout());
+</script>
+</body>
+</html>
