@@ -18,7 +18,18 @@
   }
 
   #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; perspective: 2400px; padding-bottom: 56px; }
-  #tilt { transform-style: preserve-3d; will-change: transform; }
+  #tilt { transform-style: preserve-3d; }
+  /* flache Kopie der linken Innenseite: ersetzt nach dem Aufklappen den gedrehten Deckel (der bleibt sonst unscharf) */
+  #leftPage {
+    left: 0; visibility: hidden; border-radius: 5px 2px 2px 5px;
+    background:
+      linear-gradient(270deg, rgba(60,40,10,.16), rgba(60,40,10,0) 8%),
+      linear-gradient(180deg, #faf4e6, #f3e9d3);
+  }
+  #leftPage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #leftPage::before, #leftPage::after { display: none; }
+  #book.flat:not(.narrow) #leftPage { visibility: visible; }
+  #book.flat:not(.narrow) #cover { visibility: hidden; }
   #book {
     position: relative; width: calc(var(--w) * 2); height: var(--h);
     transform-style: preserve-3d; transform: translateX(calc(var(--w) * -0.5));
@@ -145,6 +156,7 @@
  <div id="tilt">
   <div id="book">
     <div class="page"><div class="grain"></div><canvas id="ink"></canvas></div>
+    <div class="page" id="leftPage"><canvas id="leftArt"></canvas></div>
     <div id="cover" role="button" tabindex="0" aria-label="Karte öffnen">
       <div class="face front">
         <canvas id="art"></canvas>
@@ -274,14 +286,14 @@ function sprites() {
 function fountains(canvas, rect, ms = 3800) {
   const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight, cx = canvas.getContext('2d');
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); canvas.hidden = false;
-  const S = sprites(), h = rect.height, mid = rect.left + rect.width / 2, off = Math.min(rect.width * 0.36, 420), y0 = rect.top + rect.height * 0.93;
+  const S = sprites(), h = rect.height, mid = rect.left + rect.width / 2, off = rect.off != null ? rect.off : Math.min(rect.width * 0.36, 420), LEAN = rect.lean != null ? rect.lean : 1, y0 = rect.top + rect.height * 0.93;
   const u = Math.max(0.55, Math.min(1.35, h / 560)), G = h * 1.55;
   const dense = Math.max(0.5, Math.min(1, Math.min(W, H) / 800)) * Math.max(0.65, Math.min(1.15, h / 560));
   const MAX = Math.round(3600 * dense), parts = [], acc = [[0, 0, 0, 0], [0, 0, 0, 0]];
   let raf = 0, dead = false, last = performance.now(), t = 0, opened = false, finale = false;
   const add = (p) => { if (parts.length < MAX) parts.push(p); };
   const emit = (type, side, power) => {
-    const x = mid + side * off, lean = -side * (0.2 + 0.05 * Math.sin(t * 5.1 + side * 2)) + 0.035 * Math.sin(t * 13 + side);
+    const x = mid + side * off, lean = -side * LEAN * (0.2 + 0.05 * Math.sin(t * 5.1 + side * 2)) + 0.035 * Math.sin(t * 13 + side);
     const spread = [0.19, 0.55, 0.27, 0.46][type], ang = -Math.PI / 2 + lean + (Math.random() + Math.random() + Math.random() - 1.5) * spread;
     const v = h * [rnd(1.08, 1.82), rnd(0.55, 1.4), rnd(1.18, 1.6), rnd(0.85, 1.65)][type] * power * (0.94 + 0.08 * Math.sin(t * 9.7 + side * 4));
     add({ type, x: x + rnd(-4, 4) * u, y: y0 + rnd(-3, 3), vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, age: 0, max: [rnd(0.8, 1.65), rnd(0.35, 0.9), rnd(0.58, 0.95), rnd(1.6, 2.6)][type],
@@ -322,7 +334,7 @@ function fountains(canvas, rect, ms = 3800) {
     cx.globalCompositeOperation = 'lighter';
     const glow = on ? Math.min(1, t / 0.12) * (0.2 + 0.8 * fall) : Math.max(0, 0.2 - (t - T) * 0.6);
     if (glow > 0) for (const side of [-1, 1]) {
-      const x = mid + side * off, fl = 0.86 + 0.14 * Math.sin(t * 37 + side * 3) * Math.sin(t * 23 + side), lean = -Math.PI / 2 - side * 0.2;
+      const x = mid + side * off, fl = 0.86 + 0.14 * Math.sin(t * 37 + side * 3) * Math.sin(t * 23 + side), lean = -Math.PI / 2 - side * 0.2 * LEAN;
       draw(S.dot[1][1], x, y0 + 3 * u, 0, 340 * u, 54 * u, 0.55 * glow * fl);
       draw(S.dot[0][1], x + Math.cos(lean) * h * 0.14 * power, y0 + Math.sin(lean) * h * 0.14 * power, lean, h * 0.5 * power, 62 * u, 0.5 * glow * fl);
       draw(S.dot[2][0], x + Math.cos(lean) * h * 0.04, y0 + Math.sin(lean) * h * 0.04, lean, 120 * u * fl, 30 * u, 0.95 * glow);
@@ -370,6 +382,68 @@ const book = $('book'), cover = $('cover'), art = $('art'), ink = $('ink'), hint
 const actx = art.getContext('2d'), ictx = ink.getContext('2d');
 const DPR = Math.min(devicePixelRatio || 1, 2);
 let W = 400, H = 568, wide = true;
+let grainCanvas = null;
+
+/* linke Innenseite nach dem Aufklappen: als Canvas in voller Auflösung gezeichnet (wie die rechte Seite), damit sie scharf ist */
+const CORNER_PATHS = [
+  ['M0 26 C0 10 10 0 26 0', 0.85], ['M3 32 C3 15 15 3 32 3', 0.35],
+  ['M6 19 C6 10 10 6 19 6 C24 6 26 10 23 12.6 C20.4 14.8 17.2 12.2 19.2 10.2', 0.6],
+  ['M6 19 C6 24 9 26 11.5 24 C13.2 22.6 12 20.4 10.4 21', 0.45], ['M19 6 C24 6 26 9 24 11.5', 0.3],
+  ['M14 40 C10 34 10 30 13 27', 0.4], ['M40 14 C34 10 30 10 27 13', 0.4],
+].map(([d, w]) => [new Path2D(d), w]);
+const CORNER_DOTS = [[10, 10, 1.5], [14, 40.5, 0.7], [40.5, 14, 0.7]];
+const FOIL_STOPS = [[0, '#a77a2c'], [0.3, '#d1aa5c'], [0.5, '#ddbd78'], [0.72, '#c39848'], [1, '#9c6f26']];
+function spacedText(g, text, x, y, sp) {
+  const ch = [...text], ws = ch.map((c) => g.measureText(c).width);
+  let cx = x - (ws.reduce((a, b) => a + b, 0) + sp * (ch.length - 1)) / 2;
+  g.textAlign = 'left';
+  ch.forEach((c, i) => { g.fillText(c, cx, y); cx += ws[i] + sp; });
+  g.textAlign = 'center';
+}
+function foilShapes(g, styleU, stylePx, sx, sy) {
+  g.save(); g.scale(sx, sy);                     // Einheiten wie im SVG (100 × 142)
+  g.fillStyle = styleU; g.strokeStyle = styleU; g.lineCap = 'round';
+  for (const [tx, ty, kx, ky] of [[4.2, 4.2, 0.8, 0.8], [95.8, 4.2, -0.8, 0.8], [4.2, 137.8, 0.8, -0.8], [95.8, 137.8, -0.8, -0.8]]) {
+    g.save(); g.translate(tx, ty); g.scale(kx, ky);
+    for (const [p, w] of CORNER_PATHS) { g.lineWidth = w; g.stroke(p); }
+    for (const [x, y, r] of CORNER_DOTS) { g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill(); }
+    g.restore();
+  }
+  g.lineWidth = 0.35; g.beginPath(); g.moveTo(34, 93); g.lineTo(47, 93); g.moveTo(53, 93); g.lineTo(66, 93); g.stroke();
+  g.beginPath(); g.moveTo(50, 91.79); g.lineTo(50.715, 93); g.lineTo(50, 94.21); g.lineTo(49.285, 93); g.closePath(); g.fill();
+  g.restore();
+  g.fillStyle = stylePx; g.textAlign = 'center'; g.textBaseline = 'alphabetic';   // Schrift in Pixeln (keine Mini-Schriftgrößen)
+  g.font = `700 ${9.5 * sx}px "Dancing Script", "Brush Script MT", cursive`;
+  g.fillText('Herzlichen', 50 * sx, 76 * sy); g.fillText('Glückwunsch', 50 * sx, 87 * sy);
+  g.font = `600 ${3.3 * sx}px "Cormorant Garamond", Georgia, serif`;
+  spacedText(g, 'ZUM GEBURTSTAG', 50 * sx, 100 * sy, 0.9 * sx);
+}
+function drawLeft() {
+  const c = $('leftArt'); c.width = Math.round(W * DPR); c.height = Math.round(H * DPR);
+  const g = c.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#faf4e6'); bg.addColorStop(1, '#f3e9d3');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const fold = g.createLinearGradient(W, 0, W * 0.92, 0); fold.addColorStop(0, 'rgba(60,40,10,.16)'); fold.addColorStop(1, 'rgba(60,40,10,0)');
+  g.fillStyle = fold; g.fillRect(0, 0, W, H);
+  for (const [cx, cy, r, col] of [[0.45 * W, 0.2 * H + 0.12 * W, 0.12 * W, '#d9a441'], [0.555 * W, 0.25 * H + 0.085 * W, 0.085 * W, '#c46a6a'], [0.455 * W, 0.33 * H + 0.055 * W, 0.055 * W, '#4f8f8c']]) {
+    g.save(); g.shadowColor = 'rgba(40,25,10,.3)'; g.shadowBlur = 6 * DPR; g.shadowOffsetY = 3 * DPR;
+    g.fillStyle = col; g.beginPath(); g.arc(cx, cy, r, 0, 6.283); g.fill(); g.restore();
+  }
+  if (grainCanvas) {
+    g.save(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.55;
+    const pat = g.createPattern(grainCanvas, 'repeat');
+    if (pat.setTransform) pat.setTransform(new DOMMatrix().scale(0.5));
+    g.fillStyle = pat; g.fillRect(0, 0, W, H); g.restore();
+  }
+  g.strokeStyle = 'rgba(166,122,48,.5)'; g.lineWidth = 1; g.strokeRect(W * 0.032, H * 0.032, W * 0.936, H * 0.936);
+  g.strokeStyle = 'rgba(166,122,48,.3)'; g.lineWidth = 0.5; g.strokeRect(W * 0.042, H * 0.042, W * 0.916, H * 0.916);
+  const sx = W / 100, sy = H / 142;
+  const fU = g.createLinearGradient(0, 0, 100, 142), fP = g.createLinearGradient(0, 0, W, H);
+  for (const [o, col] of FOIL_STOPS) { fU.addColorStop(o, col); fP.addColorStop(o, col); }
+  for (const [dy, a, b] of [[0.2 * sy, 'rgba(42,26,5,.55)', 'rgba(42,26,5,.55)'], [-0.16 * sy, 'rgba(255,244,214,.6)', 'rgba(255,244,214,.6)'], [0, fU, fP]]) {
+    g.save(); g.translate(0, dy); foilShapes(g, a, b, sx, sy); g.restore();   // Prägung: dunkel unten, hell oben, dann Gold
+  }
+}
 
 // Papierkorn: einmal erzeugen, als Kachel für alle Flächen
 (function makeGrain() {
@@ -387,6 +461,7 @@ let W = 400, H = 568, wide = true;
     g.beginPath(); g.moveTo(x, y);
     g.quadraticCurveTo(x + Math.cos(a + 0.6) * l * 0.5, y + Math.sin(a + 0.6) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
   }
+  grainCanvas = c;
   document.documentElement.style.setProperty('--grain', `url(${c.toDataURL('image/png')})`);
 })();
 
@@ -417,6 +492,7 @@ function layout() {
   buildInk();
   renderInk(state === 'closed' ? 0 : writeT());
   drawArt(performance.now() / 1000);
+  drawLeft();
 }
 
 /* ---------------- Vorderseite: Papierschnitt, langsam in Bewegung ---------------- */
@@ -538,16 +614,19 @@ function open() {
   state = 'open'; openedAt = performance.now();
   book.classList.add('open'); hint.classList.add('gone');
   cover.setAttribute('aria-label', 'Geöffnete Geburtstagskarte');
+  timers.push(setTimeout(() => book.classList.add('flat'), 1450));   // nach dem Aufklappen: flache, scharfe linke Seite
   timers.push(setTimeout(() => {
     const top = book.getBoundingClientRect().top;
-    const width = wide ? 2 * W : Math.min(innerWidth * 0.95, 2 * W);
-    stopSparks = fountains($('sparks'), { left: innerWidth / 2 - width / 2, top, width, height: H }, 3800);
+    const half = wide ? W : W / 2;                                         // halbe Breite der offenen Karte
+    const off = Math.min(half + 14 + W * 0.05, innerWidth / 2 - 6);        // Düsen außen neben der Karte (am Handy am Bildschirmrand)
+    stopSparks = fountains($('sparks'), { left: innerWidth / 2 - half, top, width: 2 * half, height: H, off, lean: wide ? 0.35 : -0.25 }, 3800);   // Handy hochkant: Düsen am Rand, Strahlen leicht nach außen, damit sie nicht über den Text gehen
   }, 450));
 }
 function reset() {
   timers.forEach(clearTimeout); timers = [];
   if (stopSparks) { stopSparks(); stopSparks = null; }
   again.classList.remove('show');
+  book.classList.remove('flat');
   book.classList.remove('open');
   state = 'closing';
   cover.setAttribute('aria-label', 'Karte öffnen');
